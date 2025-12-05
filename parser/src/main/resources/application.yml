@@ -1,0 +1,9 @@
+﻿cia:
+  ingest:
+    neo4j:
+      enabled: ${CIA_INGEST_ENABLED:true}
+      uri: ${CIA_NEO4J_URI:bolt://localhost:7687}
+      username: ${CIA_NEO4J_USERNAME:neo4j}
+      password: ${CIA_NEO4J_PASSWORD:jcyyz@123}
+      useEncryption: ${CIA_NEO4J_ENCRYPT:false}
+      maxConnectionPoolSize: ${CIA_NEO4J_POOL:50}

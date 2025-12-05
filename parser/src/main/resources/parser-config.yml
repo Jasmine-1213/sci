@@ -1,0 +1,28 @@
+﻿versionId: demo-main
+sourceRoot: D:\work\Research\demo1117\change-impact-analysis-demo
+# 可选：仅解析特定模块
+moduleIncludes:
+#  - service-providerA
+bytecode:
+  allowedGroupPrefixes:
+    - com.example
+    - com.company
+  allowedMaxBytecodeDepth: 25
+  deniedGroupPrefixes: []
+
+graphIngest:
+  enabled: true
+  backend: neo4j
+  neo4j:
+    uri: bolt://localhost:7687
+    username: neo4j
+    password: jcyyz@123
+tradeCode:
+  detectionEnabled: true
+  unifiedEntry:
+    enabled: false
+    routes: classpath:routes.yml
+
+
+
+

@@ -1,0 +1,743 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>URL 方法调用链（树）与 SQL/RPC 汇总</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #fff;
+      --panel: #f9fafb;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --border: #e5e7eb;
+      --chip: #eef2ff;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans";
+      margin: 0;
+      padding: 0;
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 20px;
+      margin: 0 0 12px;
+      font-weight: 600;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      outline: none;
+      min-width: 220px;
+    }
+
+    input.url {
+      min-width: 360px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .results {
+      margin-top: 16px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .path {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .path-header {
+      padding: 10px 14px;
+      background: #f3f4f6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .path-title {
+      font-weight: 600;
+    }
+
+    .chain {
+      padding: 12px 14px 16px 14px;
+    }
+
+    details.method {
+      border-left: 3px solid #e5e7eb;
+      padding: 8px 10px;
+      margin: 6px 0 0 0;
+      background: #fff;
+      border-radius: 10px;
+    }
+
+    .method>summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .method>summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .method .fqn {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New";
+      font-size: 12px;
+    }
+
+    .method .chip {
+      display: inline-block;
+      background: var(--chip);
+      color: #1f2937;
+      border: 1px solid #e5e7eb;
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 11px;
+      margin-left: 6px;
+    }
+    .chip { display:inline-block; background: var(--chip); color:#1f2937; border:1px solid var(--border); border-radius:999px; padding:1px 6px; font-size:11px; margin-right:6px; }
+
+    .leaf {
+      padding: 4px 6px;
+    }
+
+    .inner {
+      margin-left: 10px;
+      border-left: 2px dashed #e5e7eb;
+      padding-left: 10px;
+    }
+
+    .sql {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin: 6px 0;
+      background: #fafafa;
+    }
+
+    .sql .meta {
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+
+    .sql .tables {
+      display: grid;
+      gap: 6px;
+    }
+
+    .sql .table .tname {
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .sql .table .tqn {
+      font-weight: 400;
+      color: var(--muted);
+      font-size: 11px;
+      margin-left: 6px;
+    }
+
+     param($m) $block = $m.Groups[1].Value; if ($block -notmatch "line-height") { $block += " line-height:1.5;" } if ($block -notmatch "letter-spacing") { $block += " letter-spacing:0.2px;" } return $block + " }" 
+
+    .summary {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      padding: 12px 14px;
+    }
+
+    .summary h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .overview {
+      margin-bottom: 12px;
+    }
+
+    .overview .rowline {
+      margin: 4px 0;
+    }
+
+    .rpc {
+      margin-top: 6px;
+    }
+
+    .rpc .rpc-item {
+      margin: 4px 0;
+      font-size: 12px;
+    }
+
+    .rpc .rpc-url {
+      color: var(--accent);
+      margin-left: 6px;
+    }
+
+    .crud-SELECT {
+      background: #e0f2fe;
+    }
+
+    .crud-INSERT {
+      background: #dcfce7;
+    }
+
+    .crud-UPDATE {
+      background: #fef9c3;
+    }
+
+    .crud-DELETE {
+      background: #fee2e2;
+    }
+      .method.has-rpc { border-left-color:#2563eb; }
+    .method.has-sql { border-left-color:#10b981; }
+    .leaf .tag-rpc { background:#dbeafe; color:#1e40af; border:1px solid #bfdbfe; border-radius:999px; padding:1px 6px; font-size:11px; }
+    .leaf .tag-sql { background:#dcfce7; color:#065f46; border:1px solid #bbf7d0; border-radius:999px; padding:1px 6px; font-size:11px; }
+    .sql-item { border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin:12px 0; background:#fff; }
+    .sql-item .tables { margin-top:6px; }
+    .sql-item .table { padding:6px 8px; border:1px dashed var(--border); border-radius:8px; margin:6px 0; background:#fafafa; }
+    .sql-item .tname { display:flex; align-items:center; gap:8px; }
+    .sql-item .tname .tqn { opacity:.8; }
+    .sql-raw { margin-top:8px; padding:8px; background:#0f172a; color:#e2e8f0; border-radius:8px; overflow:auto; max-height:220px; font-family: ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Courier New"; font-size:12px; }
+    details.sql > summary { cursor:pointer; }
+    .summary .meta, .sql .meta, .sql-item .meta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:6px; }
+    .label-chip { display:inline-block; background:#f3f4f6; color:#374151; border:1px solid #e5e7eb; border-radius:6px; padding:1px 6px; font-size:11px; margin-right:6px; }
+    .overview-box { display:grid; gap:8px; padding:8px 0; }
+    .overview-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    #summary.sql-grid { display:grid; gap:12px; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); }
+    .kv{display:inline-flex;align-items:center;gap:4px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:2px 6px;font-size:12px;margin-right:8px;}
+    .kv .k{color:#6b7280;} .kv .v{color:#111827;font-weight:600;}
+    .tname-sm{font-size:12px;font-weight:600;} .count-sm{font-size:12px;color:#6b7280;margin-left:8px;}
+    .field-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+    .field-chip{background:#eef2ff;color:#111827;border:1px solid #e5e7eb;border-radius:999px;padding:2px 6px;font-size:12px;} .field-chip .roles{color:#6b7280;margin-left:4px;}
+    .sql-item{padding:10px 12px;background:#fff;border:1px solid var(--border);border-radius:10px;}</style>
+  <script>
+    
+        var CYPHER = [
+      'MATCH (svc:HttpService)-[:HANDLED_BY_METHOD]->(entry:Method)',
+      'WHERE svc.urlPattern = $url',
+      'MATCH p = (entry)-[:RESOLVED_CALLS*0..]->(m:Method)',
+      'WHERE length(p) <= $maxDepth',
+      'WITH svc, entry, collect(p) AS paths',
+      'UNWIND paths AS p1',
+      'UNWIND relationships(p1) AS r',
+      'UNWIND nodes(p1) AS n',
+      'WITH svc, entry, collect(DISTINCT r) AS rels, collect(DISTINCT n) AS nodesFlat',
+      'UNWIND nodesFlat AS mn',
+      'OPTIONAL MATCH (mn)-[se:EXECUTES_SQL]->(s:SQL)',
+      'OPTIONAL MATCH (s)-[:SQL_TOUCHES_TABLE]->(t:DBTable)',
+      'OPTIONAL MATCH (s)-[sc:SQL_TOUCHES_COLUMN]->(c:DBColumn)<-[:HAS_COLUMN]-(t)',
+      'WITH svc, entry, rels, nodesFlat, [row IN collect(CASE WHEN s IS NULL THEN NULL ELSE { methodFqn: mn.fqn, sqlId: s.identifier, framework: s.framework, crudType: s.crudType, rawSql: s.rawSql, tableRaw: t.rawName, tableQN: t.qualifiedName, columnName: coalesce(c.rawColumn, c.column), roles: coalesce(sc.roles, []), ln: coalesce(head(se.lineNumbers), se.lineNumber) } END) WHERE row IS NOT NULL] AS methodSqlRows',
+      'UNWIND nodesFlat AS mn2',
+      'OPTIONAL MATCH (mn2)-[cr:CALLS_RPC]->(rpc:RpcService)',
+      'WITH svc, entry, rels, nodesFlat, methodSqlRows, [row IN collect(CASE WHEN cr IS NULL OR rpc IS NULL THEN NULL ELSE { methodFqn: mn2.fqn, url: rpc.url, path: rpc.path, httpMethods: rpc.httpMethods, serviceName: rpc.serviceName, rpcUid: rpc.uid, ln: coalesce(head(cr.lineNumbers), cr.lineNumber) } END) WHERE row IS NOT NULL] AS methodRpcRows',
+      'RETURN',
+      '  entry.fqn AS entryFqn,',
+      '  [r IN rels | { src: startNode(r).fqn, tgt: endNode(r).fqn, ln: coalesce(head(r.lineNumbers), r.lineNumber), lines: coalesce(r.lineNumbers, CASE WHEN r.lineNumber IS NULL THEN [] ELSE [r.lineNumber] END) }] AS edges,',
+      '  [n IN nodesFlat WHERE n:Method | { methodFqn: n.fqn, signature: n.signature, module: n.module, ownerId: n.ownerId }] AS methodsAll,',
+      '  methodSqlRows,',
+      '  methodRpcRows,',
+      '  { urlPattern: svc.urlPattern, httpMethods: svc.httpMethods, module: svc.module, ownerId: svc.ownerId } AS serviceInfo'
+    ].join('\n');var lastCache = null;
+
+    function escapeHtml(s) { return String(s || '').replace(/[&<>\"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function frameworksOf(sqls) { const set = Object.create(null); (sqls || []).forEach(s => { if (s && s.framework) set[s.framework] = true; }); return Object.keys(set).sort(); }
+    function setBusy(b) { document.getElementById('run').disabled = b; document.getElementById('busy').style.display = b ? 'inline' : 'none'; }
+
+    function expandAndSortEdges(edges, methodRpcRows, methodSqlRows) {
+      var expanded = [];
+  var seenRpc = Object.create(null), seenSql = Object.create(null);
+      (edges || []).forEach(function (e) {
+        var lines = Array.isArray(e.lines) && e.lines.length ? e.lines : (e.ln != null ? [e.ln] : [null]);
+        lines.forEach(function (ln) { expanded.push({ src: e.src, tgt: e.tgt, ln: ln }); });
+      });
+      (methodRpcRows || []).forEach(function (r) { var key = String(r.methodFqn||'') + '|' + String(r.rpcUid||r.url||r.path||'') + '|' + String(r.ln==null?'':r.ln); if (!seenRpc[key]) { seenRpc[key] = true; expanded.push({ src: r.methodFqn, tgt: (r.url || r.path || ('RPC:' + r.rpcUid)), ln: r.ln, rpc: r }); } });
+      (methodSqlRows || []).forEach(function (r) { var key = String(r.methodFqn||'') + '|' + String(r.sqlId||'') + '|' + String(r.ln==null?'':r.ln); if (!seenSql[key]) { seenSql[key] = true; expanded.push({ src: r.methodFqn, tgt: (r.sqlId || ('SQL:'+Math.random())), ln: r.ln, sql: r }); } });
+      expanded.sort(function (a, b) { var A = (a.ln == null ? 2147483647 : a.ln); var B = (b.ln == null ? 2147483647 : b.ln); return A - B; });
+      return expanded;
+    }
+
+    function buildAdjacency(expandedEdges) {
+      var adj = Object.create(null);
+      (expandedEdges || []).forEach(function (e) { if (!adj[e.src]) adj[e.src] = []; adj[e.src].push({ tgt: e.tgt, ln: e.ln, rpc: e.rpc || null, sql: e.sql || null }); });
+      Object.keys(adj).forEach(function (k) { adj[k].sort(function (a, b) { var A = (a.ln == null ? 2147483647 : a.ln); var B = (b.ln == null ? 2147483647 : b.ln); return A - B; }); });
+      return adj;
+    }
+
+    function buildTreeFromAdj(entryFqn, adj, maxDepth) {
+      function dfs(fqn, depth, path) {
+        var node = { name: fqn, children: [] };
+        if (depth >= maxDepth) return node;
+        var children = adj[fqn] || [];
+        for (var i = 0; i < children.length; i++) {
+          var ch = children[i];
+          var child = { name: ch.tgt, children: [], rpc: ch.rpc || null, sql: ch.sql || null, ln: ch.ln };
+          if (path.indexOf(ch.tgt) < 0 && !ch.rpc) {
+            var sub = dfs(ch.tgt, depth + 1, path.concat([fqn]));
+            child.children = sub.children;
+          }
+          node.children.push(child);
+        }
+        return node;
+      }
+      return dfs(entryFqn, 0, []);
+    }
+
+    function annotateHasRpc(node) { var has = false; (node.children || []).forEach(function (ch) { if (ch.rpc) has = true; else has = annotateHasRpc(ch) || has; }); node.hasRpc = has; return has; }
+    function pruneTreeForRpc(node) { if (!node) return null; var clone = { name: node.name, children: [] }; (node.children || []).forEach(function (ch) { if (ch.rpc) clone.children.push(ch); else { var sub = pruneTreeForRpc(ch); if (sub && sub.children && sub.children.length) clone.children.push(sub); } }); return clone; }
+
+    function groupSqlByMethod(rows) { var by = Object.create(null); (rows || []).forEach(function (r) { if (!r || !r.sqlId) return; var m = r.methodFqn || ''; var bucket = by[m] || (by[m] = Object.create(null)); var s = bucket[r.sqlId] || (bucket[r.sqlId] = { sqlId: r.sqlId, framework: r.framework, crudType: r.crudType, tables: Object.create(null) }); var tkey = r.tableQN || r.tableRaw || ''; if (tkey) { var t = s.tables[tkey] || (s.tables[tkey] = { tableQN: r.tableQN, tableRaw: r.tableRaw, columns: Object.create(null) }); var col = r.columnName || ''; if (col) { var roles = t.columns[col] || (t.columns[col] = Object.create(null)); (r.roles || []).forEach(function (role) { roles[role] = true; }); } } }); var out = Object.create(null); Object.keys(by).forEach(function (m) { var arr = []; Object.keys(by[m]).forEach(function (sqlId) { arr.push(by[m][sqlId]); }); out[m] = arr; }); return out; }
+    function groupSqlSummary(rows) { var by = Object.create(null); (rows || []).forEach(function (r) { if (!r || !r.sqlId) return; var s = by[r.sqlId] || (by[r.sqlId] = { sqlId: r.sqlId, framework: r.framework, crudType: r.crudType, rawSql: r.rawSql, methods: Object.create(null), tables: Object.create(null) }); if (r.methodFqn) s.methods[r.methodFqn] = true; var tkey = r.tableQN || r.tableRaw || ''; if (tkey) { var t = s.tables[tkey] || (s.tables[tkey] = { tableQN: r.tableQN, tableRaw: r.tableRaw, columns: Object.create(null) }); var col = r.columnName || ''; if (col) { var roles = t.columns[col] || (t.columns[col] = Object.create(null)); (r.roles || []).forEach(function (role) { roles[role] = true; }); } } }); var arr = []; Object.keys(by).forEach(function (id) { arr.push(by[id]); }); return arr; }
+    function groupRpcByMethod(rows) { var by = Object.create(null); (rows || []).forEach(function (r) { if (!r || !r.methodFqn) return; var arr = by[r.methodFqn] || (by[r.methodFqn] = []); arr.push(r); }); return by; }
+
+    function renderSqlCompact(sqlObj) { var crudCls = 'crud-' + (sqlObj.crudType || 'UNKNOWN'); var el = document.createElement('div'); el.className = 'sql'; el.innerHTML = '<div class="meta">' + '<span class="chip ' + crudCls + '">' + escapeHtml(sqlObj.crudType || 'UNKNOWN') + '</span>' + '<span class="chip">' + escapeHtml(sqlObj.framework || '') + '</span>' + '<span class="chip" title="identifier">' + escapeHtml(sqlObj.sqlId || '') + '</span>' + '</div>'; var tables = document.createElement('div'); tables.className = 'tables'; Object.keys(sqlObj.tables || {}).sort().forEach(function (tk) { var t = sqlObj.tables[tk]; var colsText = Object.keys(t.columns || {}).sort().map(function (cn) { var roles = Object.keys(t.columns[cn] || {}).sort(); return roles.length ? (cn + ' [' + roles.join(',') + ']') : cn; }).join('\n'); var tEl = document.createElement('div'); tEl.className = 'table'; tEl.innerHTML = '<div class="tname">' + escapeHtml(t.tableRaw || '') + '<span class="tqn">' + escapeHtml(t.tableQN || '') + '</span></div>' + '<div class="cols">' + escapeHtml(colsText) + '</div>'; tables.appendChild(tEl); }); el.appendChild(tables); return el; }
+
+    
+    function renderTree(node, sqlByMethod, rpcByMethod, container, depth, expandRpcOnly) {
+      depth = depth || 0;
+      const sqls = sqlByMethod[node.name] || [];
+      const rpcs = rpcByMethod[node.name] || [];
+      const fw = frameworksOf(sqls);
+      const hasChildren = node.children && node.children.length > 0;
+      const wantsDetails = hasChildren || sqls.length > 0 || rpcs.length > 0;
+      if (wantsDetails) {
+        const det = document.createElement('details');
+        det.className = 'method';
+        if (rpcs.length) det.classList.add('has-rpc');
+        if (sqls.length) det.classList.add('has-sql');
+        if (depth === 0 || (expandRpcOnly && (node.hasRpc || rpcs.length))) det.open = true;
+        const sum = document.createElement('summary');
+        sum.innerHTML = '<span class="fqn">' + escapeHtml(node.name) + '</span>'
+          + (sqls.length ? ' <span class="chip">SQL × ' + sqls.length + '</span>' : '')
+          + (rpcs.length ? ' <span class="chip">RPC × ' + rpcs.length + '</span>' : '')
+          + (fw.length ? (' ' + fw.map(x => '<span class="chip">' + escapeHtml(x) + '</span>').join(' ')) : '');
+        det.appendChild(sum);
+        const inner = document.createElement('div'); inner.className = 'inner';
+        if (hasChildren) {
+          node.children.forEach(function (child) {
+            if (child.rpc) {
+              const leaf = document.createElement('div');
+              leaf.className = 'leaf';
+              const r = child.rpc;
+              const methods = Array.isArray(r.httpMethods) && r.httpMethods.length ? r.httpMethods.join(',') : '';
+              leaf.innerHTML = '<span class="tag-rpc">RPC</span>'
+                + (methods ? ' <span class="chip">' + escapeHtml(methods) + '</span>' : '')
+                + (r.url ? ' <span class="rpc-url">' + escapeHtml(r.url) + '</span>' : (r.path ? ' <span class="rpc-url">' + escapeHtml(r.path) + '</span>' : ''))
+                + (r.serviceName ? ' <span class="chip">' + escapeHtml(r.serviceName) + '</span>' : '')
+                + (child.ln!=null? ' <span class="chip">行 ' + child.ln + '</span>' : '' );
+              inner.appendChild(leaf);
+            } else if (child.sql) {
+              var s = child.sql;
+              var detSql = document.createElement('details'); detSql.className = 'sql';
+              var sumSql = document.createElement('summary');
+              sumSql.innerHTML = '<span class="tag-sql">SQL</span>'
+                + ' <span class="chip">' + escapeHtml(s.framework || '') + '</span>'
+                + (s.ln!=null? ' <span class="chip">行 ' + s.ln + '</span>' : '')
+                + ' <span class="chip" title="identifier">' + escapeHtml(s.sqlId || '') + '</span>';
+              detSql.appendChild(sumSql);
+              var pre = document.createElement('pre'); pre.className = 'sql-raw'; pre.textContent = (s.rawSql || '').trim(); detSql.appendChild(pre);
+              inner.appendChild(detSql);
+            } else {
+              renderTree(child, sqlByMethod, rpcByMethod, inner, depth + 1, expandRpcOnly);
+            }
+          });
+        }
+        det.appendChild(inner);
+        container.appendChild(det);
+      } else {
+        const leaf = document.createElement('div'); leaf.className = 'leaf';
+        leaf.innerHTML = '<span class="fqn">' + escapeHtml(node.name) + '</span>'
+          + (sqls.length ? ' <span class="chip">SQL × ' + sqls.length + '</span>' : '')
+          + (rpcs.length ? ' <span class="chip">RPC × ' + rpcs.length + '</span>' : '')
+          + (fw.length ? (' ' + fw.map(x => '<span class="chip">' + escapeHtml(x) + '</span>').join(' ')) : '');
+        container.appendChild(leaf);
+      }
+    }
+    function rerenderFromCache() { if (!lastCache) return; const filterRpcOnly = document.getElementById('rpcFilter').checked; const expandRpcOnly = document.getElementById('rpcExpand').checked; const outTree = document.getElementById('tree'); const outOverview = document.getElementById('overview'); const outSummary = document.getElementById('summary'); const expanded = expandAndSortEdges(lastCache.edges, lastCache.methodRpcRows, lastCache.methodSqlRows); const adj = buildAdjacency(expanded); var tree = buildTreeFromAdj(lastCache.entryFqn, adj, lastCache.maxDepth || 6); annotateHasRpc(tree); if (filterRpcOnly) tree = pruneTreeForRpc(tree); const sqlByMethod = groupSqlByMethod(lastCache.methodSqlRows); const rpcByMethod = groupRpcByMethod(lastCache.methodRpcRows); renderOverview(lastCache.serviceInfo, lastCache.methodsAll, lastCache.methodSqlRows, lastCache.methodRpcRows, outOverview); outTree.innerHTML = ''; renderTree(tree, sqlByMethod, rpcByMethod, outTree, 0, expandRpcOnly); const sqlSummary = groupSqlSummary(lastCache.methodSqlRows); renderSummary(sqlSummary, outSummary); }
+
+        async function runQuery() {
+      const server = document.getElementById('server').value.trim();
+      const user = document.getElementById('user').value;
+      const pass = document.getElementById('pass').value;
+      const url = document.getElementById('url').value.trim();
+      const maxDepth = parseInt(document.getElementById('depth').value || '6', 10);
+      const filterRpcOnly = document.getElementById('rpcFilter').checked;
+      const expandRpcOnly = document.getElementById('rpcExpand').checked;
+      if (!url) { alert('请输入 URL 模式'); return; }
+      setBusy(true);
+      try {
+        const payload = { statements: [{ statement: CYPHER, parameters: { url: url, maxDepth: maxDepth } }] };
+        const resp = await fetch(server.replace(/\/+$/, '') + '/db/data/transaction/commit', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Basic ' + btoa(String(user || '') + ':' + String(pass || ''))
+          },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) { if (resp.status === 401) throw new Error('401 认证失败，请检查用户名/密码。'); throw new Error('HTTP ' + resp.status + ' ' + resp.statusText); }
+        const json = await resp.json();
+        const rows = (((json || {}).results || [])[0] || {}).data || [];
+        const outTree = document.getElementById('tree');
+        const outSummary = document.getElementById('summary');
+        if (!rows.length) { outTree.innerHTML = '<div class="hint">未找到任何调用路径。</div>'; outSummary.innerHTML = ''; return; }
+        const record = rows[0].row;
+        const entryFqn = record[0];
+        const edges = record[1] || [];
+        const methodsAll = record[2] || [];
+        const methodSqlRows = record[3] || [];
+        const methodRpcRows = record[4] || [];
+        const serviceInfo = record[5] || {};
+        const expanded = expandAndSortEdges(edges, methodRpcRows, methodSqlRows);
+        const adj = buildAdjacency(expanded);
+        var tree = buildTreeFromAdj(entryFqn, adj, maxDepth);
+        annotateHasRpc(tree);
+        if (filterRpcOnly) tree = pruneTreeForRpc(tree);
+        const sqlByMethod = groupSqlByMethod(methodSqlRows);
+        const rpcByMethod = groupRpcByMethod(methodRpcRows);
+        const outOverview = document.getElementById('overview');
+        renderOverview(serviceInfo, methodsAll, methodSqlRows, methodRpcRows, outOverview);
+        outTree.innerHTML = '';
+        renderTree(tree, sqlByMethod, rpcByMethod, outTree, 0, expandRpcOnly);
+        const sqlSummary = groupSqlSummary(methodSqlRows);
+        renderSummary(sqlSummary, outSummary);
+        lastCache = { entryFqn, edges, methodsAll, methodSqlRows, methodRpcRows, serviceInfo, maxDepth };
+      } catch (e) { alert('查询失败: ' + e.message); } finally { setBusy(false); }
+    }    function renderOverview(serviceInfo, methodsAll, methodSqlRows, methodRpcRows, container) {
+  container.innerHTML = '';
+  var box = document.createElement('div'); box.className = 'overview-box';
+  var hm = Array.isArray(serviceInfo.httpMethods) ? serviceInfo.httpMethods.join(',') : '';
+  var http = document.createElement('div'); http.className = 'overview-row';
+  http.innerHTML = '<span class="label-chip">HTTP</span>' + (hm ? '<span class="chip">' + escapeHtml(hm) + '</span>' : '') + '<span class="chip">' + escapeHtml(serviceInfo.urlPattern || '') + '</span>';
+  box.appendChild(http);
+  var entryModule = serviceInfo.module || '';
+  var otherModules = Object.create(null); var externalComponents = Object.create(null); var methodMeta = Object.create(null);
+  (methodsAll || []).forEach(function (m) { if (!m || !m.methodFqn) return; methodMeta[m.methodFqn] = m; if (m.module && m.module !== entryModule) otherModules[m.module] = true; if (m.ownerId && m.ownerId.indexOf(':') > 0) externalComponents[m.ownerId] = true; });
+  var mods = Object.keys(otherModules).sort(); var exts = Object.keys(externalComponents).sort();
+  var modRow = document.createElement('div'); modRow.className = 'overview-row';
+  modRow.innerHTML = '<span class="label-chip">模块</span>' + (mods.length ? mods.map(function(m){ return '<span class="chip">' + escapeHtml(m) + '</span>'; }).join(' ') : '<span class="hint">无</span>');
+  box.appendChild(modRow);
+  var extRow = document.createElement('div'); extRow.className = 'overview-row';
+  extRow.innerHTML = '<span class="label-chip">外部组件</span>' + (exts.length ? exts.map(function(m){ return '<span class="chip">' + escapeHtml(m) + '</span>'; }).join(' ') : '<span class="hint">无</span>');
+  box.appendChild(extRow);
+  var sqlIds = Object.create(null); (methodSqlRows || []).forEach(function (r) { if (r && r.sqlId) sqlIds[r.sqlId] = true; });
+  var rpcKeys = Object.create(null); (methodRpcRows || []).forEach(function (r) { if (!r) return; var k = r.rpcUid || r.url || r.path; if (k) rpcKeys[String(k)] = true; });
+  var stat = document.createElement('div'); stat.className = 'overview-row';
+  stat.innerHTML = '<span class="label-chip">总计</span>' + '<span class="chip">SQL × ' + Object.keys(sqlIds).length + '</span>' + '<span class="chip">RPC × ' + Object.keys(rpcKeys).length + '</span>';
+  box.appendChild(stat);
+  container.appendChild(box);
+}
+
+function renderSummary(sqlSummary, container) {
+  container.innerHTML = '';
+  if (!Array.isArray(sqlSummary) || !sqlSummary.length) { var hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = '无 SQL'; container.appendChild(hint); return; }
+  sqlSummary.forEach(function (s, idx) {
+    var box = document.createElement('div'); box.className = 'sql-item';
+    var header = document.createElement('div'); header.className = 'meta';
+    header.innerHTML = '<span class="label-chip">#' + (idx + 1) + '</span>'
+      + '<span class="label-chip">操作</span><span class="chip crud-' + escapeHtml(s.crudType || 'UNKNOWN') + '">' + escapeHtml(s.crudType || 'UNKNOWN') + '</span>'
+      + ' <span class="label-chip">框架</span><span class="chip">' + escapeHtml(s.framework || '') + '</span>'
+      + ' <span class="label-chip">ID</span><span class="chip" title="identifier">' + escapeHtml(s.sqlId || '') + '</span>';
+    box.appendChild(header);
+    var tablesWrap = document.createElement('div'); tablesWrap.className = 'tables';
+    Object.keys(s.tables || {}).sort().forEach(function (tk) {
+      var t = s.tables[tk];
+      var tEl = document.createElement('div'); tEl.className = 'table';
+      var head = document.createElement('div'); head.className = 'tname';
+      head.innerHTML = '<span class="label-chip">表</span>' + escapeHtml(t.tableQN || t.tableRaw || '');
+      tEl.appendChild(head);
+      var cols = Object.keys(t.columns || {}).sort();
+      if (cols.length) {
+        var colsTitle = document.createElement('div'); colsTitle.className = 'hint'; colsTitle.innerHTML = '<span class="label-chip">字段</span>' + cols.length + ' 个'; tEl.appendChild(colsTitle);
+        var colsText = cols.map(function (cn) { var roles = Object.keys((t.columns[cn] || {})).sort(); return roles.length ? (cn + ' [' + roles.join(',') + ']') : cn; }).join('\n');
+        var colsDiv = document.createElement('div'); colsDiv.className = 'cols'; colsDiv.textContent = colsText; tEl.appendChild(colsDiv);
+      }
+      tablesWrap.appendChild(tEl);
+    });
+    box.appendChild(tablesWrap);
+    var d = document.createElement('details'); var sum = document.createElement('summary'); sum.textContent = '原始SQL'; d.appendChild(sum);
+    var pre = document.createElement('pre'); pre.className = 'sql-raw'; pre.textContent = (s.rawSql || '').trim(); d.appendChild(pre); box.appendChild(d);
+    container.appendChild(box);
+  });
+}window.runQuery = runQuery;
+    window.rerenderFromCache = rerenderFromCache;
+
+    function renderSummary(sqlSummary, container) {
+      container.innerHTML = '';
+      var title = document.createElement('h2'); title.textContent = 'SQL 汇总'; container.appendChild(title);
+      if (!Array.isArray(sqlSummary) || !sqlSummary.length) { var hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = '无 SQL'; container.appendChild(hint); return; }
+      sqlSummary.forEach(function (s) {
+        var box = document.createElement('div'); box.className = 'sql-item';
+        var crudCls = 'crud-' + (s.crudType || 'UNKNOWN');
+        var methods = Object.keys(s.methods || {}).sort();
+        box.innerHTML = '<div class="meta">'
+          + '<span class="chip ' + crudCls + '">' + escapeHtml(s.crudType || 'UNKNOWN') + '</span> '
+          + '<span class="chip">' + escapeHtml(s.framework || '') + '</span> '
+          + '<span class="chip" title="identifier">' + escapeHtml(s.sqlId || '') + '</span>'
+          + '</div>'
+          + (methods.length ? '<div class="hint" style="margin-top:4px;">执行方法: ' + escapeHtml(methods.join(', ')) + '</div>' : '');
+        var tablesWrap = document.createElement('div'); tablesWrap.className = 'tables';
+        Object.keys(s.tables || {}).sort().forEach(function (tk) {
+          var t = s.tables[tk];
+          var colsText = Object.keys(t.columns || {}).sort().map(function (cn) {
+            var roles = Object.keys((t.columns[cn] || {})).sort();
+            return roles.length ? (cn + ' [' + roles.join(',') + ']') : cn;
+          }).join('\n');
+          var tEl = document.createElement('div'); tEl.className = 'table';
+          tEl.innerHTML = '<div class="tname">' + escapeHtml(t.tableRaw || '') + '<span class="tqn">' + escapeHtml(t.tableQN || '') + '</span></div>'
+            + '<div class="cols">' + escapeHtml(colsText) + '</div>';
+          tablesWrap.appendChild(tEl);
+        });
+        box.appendChild(tablesWrap); var d = document.createElement('details'); var sum = document.createElement('summary'); sum.textContent = '原始SQL'; d.appendChild(sum); var pre = document.createElement('pre'); pre.className = 'sql-raw'; pre.textContent = (s.rawSql || '').trim(); d.appendChild(pre); box.appendChild(d); container.appendChild(box);
+      });
+    }    // Override: dedup counts in overview
+    function renderOverview(serviceInfo, methodsAll, methodSqlRows, methodRpcRows, container) {
+  container.innerHTML = '';
+  var box = document.createElement('div'); box.className = 'overview-box';
+  var hm = Array.isArray(serviceInfo.httpMethods) ? serviceInfo.httpMethods.join(',') : '';
+  var http = document.createElement('div'); http.className = 'overview-row';
+  http.innerHTML = '<span class="label-chip">HTTP</span>' + (hm ? '<span class="chip">' + escapeHtml(hm) + '</span>' : '') + '<span class="chip">' + escapeHtml(serviceInfo.urlPattern || '') + '</span>';
+  box.appendChild(http);
+  var entryModule = serviceInfo.module || '';
+  var otherModules = Object.create(null); var externalComponents = Object.create(null); var methodMeta = Object.create(null);
+  (methodsAll || []).forEach(function (m) { if (!m || !m.methodFqn) return; methodMeta[m.methodFqn] = m; if (m.module && m.module !== entryModule) otherModules[m.module] = true; if (m.ownerId && m.ownerId.indexOf(':') > 0) externalComponents[m.ownerId] = true; });
+  var mods = Object.keys(otherModules).sort(); var exts = Object.keys(externalComponents).sort();
+  var modRow = document.createElement('div'); modRow.className = 'overview-row';
+  modRow.innerHTML = '<span class="label-chip">模块</span>' + (mods.length ? mods.map(function(m){ return '<span class="chip">' + escapeHtml(m) + '</span>'; }).join(' ') : '<span class="hint">无</span>');
+  box.appendChild(modRow);
+  var extRow = document.createElement('div'); extRow.className = 'overview-row';
+  extRow.innerHTML = '<span class="label-chip">外部组件</span>' + (exts.length ? exts.map(function(m){ return '<span class="chip">' + escapeHtml(m) + '</span>'; }).join(' ') : '<span class="hint">无</span>');
+  box.appendChild(extRow);
+  var sqlIds = Object.create(null); (methodSqlRows || []).forEach(function (r) { if (r && r.sqlId) sqlIds[r.sqlId] = true; });
+  var rpcKeys = Object.create(null); (methodRpcRows || []).forEach(function (r) { if (!r) return; var k = r.rpcUid || r.url || r.path; if (k) rpcKeys[String(k)] = true; });
+  var stat = document.createElement('div'); stat.className = 'overview-row';
+  stat.innerHTML = '<span class="label-chip">总计</span>' + '<span class="chip">SQL × ' + Object.keys(sqlIds).length + '</span>' + '<span class="chip">RPC × ' + Object.keys(rpcKeys).length + '</span>';
+  box.appendChild(stat);
+  container.appendChild(box);
+}
+
+function renderSummary(sqlSummary, container) {
+  container.innerHTML = '';
+  if (!Array.isArray(sqlSummary) || !sqlSummary.length) { var hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = '无 SQL'; container.appendChild(hint); return; }
+  sqlSummary.forEach(function (s, idx) {
+    var box = document.createElement('div'); box.className = 'sql-item';
+    var header = document.createElement('div'); header.className = 'meta';
+    header.innerHTML = '<span class="label-chip">#' + (idx + 1) + '</span>'
+      + '<span class="label-chip">操作</span><span class="chip crud-' + escapeHtml(s.crudType || 'UNKNOWN') + '">' + escapeHtml(s.crudType || 'UNKNOWN') + '</span>'
+      + ' <span class="label-chip">框架</span><span class="chip">' + escapeHtml(s.framework || '') + '</span>'
+      + ' <span class="label-chip">ID</span><span class="chip" title="identifier">' + escapeHtml(s.sqlId || '') + '</span>';
+    box.appendChild(header);
+    var tablesWrap = document.createElement('div'); tablesWrap.className = 'tables';
+    Object.keys(s.tables || {}).sort().forEach(function (tk) {
+      var t = s.tables[tk];
+      var tEl = document.createElement('div'); tEl.className = 'table';
+      var head = document.createElement('div'); head.className = 'tname';
+      head.innerHTML = '<span class="label-chip">表</span>' + escapeHtml(t.tableQN || t.tableRaw || '');
+      tEl.appendChild(head);
+      var cols = Object.keys(t.columns || {}).sort();
+      if (cols.length) {
+        var colsTitle = document.createElement('div'); colsTitle.className = 'hint'; colsTitle.innerHTML = '<span class="label-chip">字段</span>' + cols.length + ' 个'; tEl.appendChild(colsTitle);
+        var colsText = cols.map(function (cn) { var roles = Object.keys((t.columns[cn] || {})).sort(); return roles.length ? (cn + ' [' + roles.join(',') + ']') : cn; }).join('\n');
+        var colsDiv = document.createElement('div'); colsDiv.className = 'cols'; colsDiv.textContent = colsText; tEl.appendChild(colsDiv);
+      }
+      tablesWrap.appendChild(tEl);
+    });
+    box.appendChild(tablesWrap);
+    var d = document.createElement('details'); var sum = document.createElement('summary'); sum.textContent = '原始SQL'; d.appendChild(sum);
+    var pre = document.createElement('pre'); pre.className = 'sql-raw'; pre.textContent = (s.rawSql || '').trim(); d.appendChild(pre); box.appendChild(d);
+    container.appendChild(box);
+  });
+}
+    // Override: improve SQL summary
+    function renderSummary(sqlSummary, container) {
+      container.innerHTML = '';
+      var title = document.createElement('h2'); title.textContent = 'SQL 汇总'; container.appendChild(title);
+      if (!Array.isArray(sqlSummary) || !sqlSummary.length) { var hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = '无 SQL'; container.appendChild(hint); return; }
+      sqlSummary.forEach(function (s, idx) {
+        var box = document.createElement('div'); box.className = 'sql-item';
+        var header = document.createElement('div'); header.className = 'meta';
+        header.innerHTML = '<span class="label-chip">#' + (idx + 1) + '</span>'
+          + '<span class="label-chip">操作</span><span class="chip crud-' + escapeHtml(s.crudType || 'UNKNOWN') + '">' + escapeHtml(s.crudType || 'UNKNOWN') + '</span>'
+          + ' <span class="label-chip">框架</span><span class="chip">' + escapeHtml(s.framework || '') + '</span>'
+          + ' <span class="label-chip">ID</span><span class="chip" title="identifier">' + escapeHtml(s.sqlId || '') + '</span>';
+        box.appendChild(header);
+        var tablesWrap = document.createElement('div'); tablesWrap.className = 'tables';
+        Object.keys(s.tables || {}).sort().forEach(function (tk) {
+          var t = s.tables[tk];
+          var tEl = document.createElement('div'); tEl.className = 'table';
+          var head = document.createElement('div'); head.className = 'tname';
+          head.innerHTML = '<span class="label-chip">表</span>' + escapeHtml(t.tableQN || t.tableRaw || '');
+          tEl.appendChild(head);
+          var cols = Object.keys(t.columns || {}).sort();
+          if (cols.length) {
+            var colsTitle = document.createElement('div'); colsTitle.className = 'hint'; colsTitle.innerHTML = '<span class="label-chip">字段</span>' + cols.length + ' 个'; tEl.appendChild(colsTitle);
+            var colsText = cols.map(function (cn) { var roles = Object.keys((t.columns[cn] || {})).sort(); return roles.length ? (cn + ' [' + roles.join(',') + ']') : cn; }).join('\n');
+            var colsDiv = document.createElement('div'); colsDiv.className = 'cols'; colsDiv.textContent = colsText; tEl.appendChild(colsDiv);
+          }
+          tablesWrap.appendChild(tEl);
+        });
+        box.appendChild(tablesWrap);
+        var d = document.createElement('details'); var sum = document.createElement('summary'); sum.textContent = '原始SQL'; d.appendChild(sum);
+        var pre = document.createElement('pre'); pre.className = 'sql-raw'; pre.textContent = (s.rawSql || '').trim(); d.appendChild(pre); box.appendChild(d);
+        container.appendChild(box);
+      });
+    }function renderSummary(sqlSummary, container) {
+  container.innerHTML = '';
+  if (!Array.isArray(sqlSummary) || !sqlSummary.length) { var hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = '无 SQL'; container.appendChild(hint); return; }
+  sqlSummary.forEach(function (s, idx) {
+    var box = document.createElement('div'); box.className = 'sql-item';
+    // Header kv blocks in one line
+    var header = document.createElement('div'); header.className = 'meta';
+    function kv(k,v){ var el=document.createElement('span'); el.className='kv'; el.innerHTML='<span class="k">'+k+'</span><span class="v">'+escapeHtml(String(v||''))+'</span>'; return el; }
+    header.appendChild(kv('操作', s.crudType || ''));
+    header.appendChild(kv('框架', s.framework || ''));
+    header.appendChild(kv('ID', s.sqlId || ''));
+    box.appendChild(header);
+    // Tables and fields
+    var tablesWrap = document.createElement('div'); tablesWrap.className = 'tables';
+    Object.keys(s.tables || {}).sort().forEach(function (tk) {
+      var t = s.tables[tk];
+      var tEl = document.createElement('div'); tEl.className = 'table';
+      // table name + field count in one row; small font for names
+      var head = document.createElement('div'); head.className = 'tname';
+      var cols = Object.keys(t.columns || {}).sort();
+      head.innerHTML = '<span class="tname-sm">' + escapeHtml(t.tableQN || t.tableRaw || '') + '</span>' + '<span class="count-sm">字段 ' + cols.length + ' 个</span>';
+      tEl.appendChild(head);
+      if (cols.length) {
+        var list = document.createElement('div'); list.className = 'field-list';
+        cols.forEach(function (cn) {
+          var roles = Object.keys((t.columns[cn] || {})).sort();
+          var chip = document.createElement('span'); chip.className = 'field-chip';
+          chip.innerHTML = escapeHtml(cn) + (roles.length ? ' <span class="roles">[' + roles.join(',') + ']</span>' : '');
+          list.appendChild(chip);
+        });
+        tEl.appendChild(list);
+      }
+      tablesWrap.appendChild(tEl);
+    });
+    box.appendChild(tablesWrap);
+    // 原始SQL 折叠
+    var d = document.createElement('details'); var sum = document.createElement('summary'); sum.textContent = '原始SQL'; d.appendChild(sum);
+    var pre = document.createElement('pre'); pre.className = 'sql-raw'; pre.textContent = (s.rawSql || '').trim(); d.appendChild(pre); box.appendChild(d);
+    container.appendChild(box);
+  });
+}</script>
+</head>
+
+<body>
+  <div class="wrap">
+    <h1>URL 方法调用链（树）与 SQL/RPC 汇总</h1>
+    <div class="panel">
+      <div class="row">
+        <div> <label>Neo4j 服务器(HTTP)</label> <input id="server" value="http://localhost:7474" /> </div>
+        <div> <label>用户名</label> <input id="user" value="neo4j" /> </div>
+        <div> <label>密码</label> <input id="pass" type="password" value="jcyyz@123" /> </div>
+        <div style="flex:1 1 auto; min-width:280px;"> <label>URL 模式（如 /order/get/{id}）</label> <input id="url"
+            class="url" value="/serviceA/account/create" /> </div>
+        <div> <label>深度</label> <input id="depth" value="6" /> </div>
+        <div> <button id="run" onclick="runQuery()">查询</button> <span id="busy" class="hint"
+            style="display:none;">查询中…</span> </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <label><input type="checkbox" id="rpcFilter" onchange="rerenderFromCache()" /> 仅显示包含 RPC 的节点</label>
+          <label><input type="checkbox" id="rpcExpand" onchange="rerenderFromCache()" /> 仅展开包含 RPC 的节点</label>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:8px;"> 提示：通过 Neo4j 3.5 的 HTTP 接口发起查询</div>
+    </div>
+
+      <div class="path">
+        <div class="path-header"><div class="path-title">概览</div><div></div></div>
+        <div class="chain" id="overview"></div>
+      </div>
+
+      <div class="path">
+        <div class="path-header"><div class="path-title">调用链</div><div></div></div>
+        <div class="chain" id="tree"></div>
+      </div>
+
+      <div class="path">
+        <div class="path-header"><div class="path-title">SQL 汇总</div><div></div></div>
+        <div class="chain"><div id="summary" class="sql-grid"></div></div>
+      </div>
+    </div>
+  </div>
+</body>
+
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
